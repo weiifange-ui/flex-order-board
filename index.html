@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>拖曳排序看板（order 驅動）</title>
+<style>
+  :root {
+    --bg: #faf8f4; --ink: #221f1a; --ink-soft: #6b6458;
+    --line: #e4ded2; --accent: #3d6b8a; --card-bg: #ffffff;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #17140f; --ink: #f0ebe0; --ink-soft: #a89c8c;
+      --line: #35302688; --card-bg: #211d17;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", -apple-system, sans-serif;
+    padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .page { max-width: 760px; margin: 0 auto; padding: 32px 20px 60px; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  p.note { color: var(--ink-soft); font-size: 13px; line-height: 1.7; margin: 0 0 28px; }
+  code { background: rgba(0,0,0,0.06); padding: 1px 5px; border-radius: 4px; }
+
+  /*
+    .board 是 flex container，flex-direction: column 讓卡片由上往下排。
+    排序的依據完全是每張卡片的 order 值，跟 DOM 裡實際的先後順序無關——
+    拖曳只是去改 order 這個數字，瀏覽器看到 order 變了，自動重新排列，
+    中間沒有任何 transform 或座標運算。
+  */
+  .board {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .card {
+    order: 0; /* 實際數值由 JS 在建立時設定 */
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    background: var(--card-bg);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 14px 18px;
+    cursor: grab;
+    user-select: none;
+  }
+  .card.dragging { opacity: 0.4; }
+  .card.drag-over { border-color: var(--accent); }
+
+  .rank {
+    font-family: "SFMono-Regular", Consolas, monospace;
+    font-size: 13px;
+    color: var(--accent);
+    width: 28px;
+    text-align: center;
+  }
+  .title { flex: 1; font-size: 15px; }
+  .grip { color: var(--ink-soft); font-size: 14px; }
+
+  .hint { text-align: center; color: var(--ink-soft); font-size: 12px; margin-top: 16px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>拖曳排序看板</h1>
+  <p class="note">
+    拖曳卡片調整順序。核心機制是每張卡片的 <code>order</code> 值：
+    拖到哪，就把被拖的那張跟目標那張的 <code>order</code> 互換。
+    這裡<strong>沒有滑動動畫</strong>——順序一換，瀏覽器直接重排，
+    刻意保留這種「即時跳動」的樣子，才是 <code>order</code> 真正的運作方式。
+  </p>
+
+  <div class="board" id="board"></div>
+  <p class="hint">按住卡片拖到想要的位置放開</p>
+</div>
+
+<script>
+(function(){
+  var board = document.getElementById('board');
+  var items = ['完成網頁 flexbox 練習', '回覆信件', '買晚餐食材', '複習明天的考試', '整理房間', '運動 30 分鐘'];
+
+  items.forEach(function(text, i){
+    var card = document.createElement('div');
+    card.className = 'card';
+    card.draggable = true;
+    card.style.order = i;
+    card.innerHTML =
+      '<span class="grip">⠿</span>' +
+      '<span class="rank">' + (i + 1) + '</span>' +
+      '<span class="title">' + text + '</span>';
+    board.appendChild(card);
+  });
+
+  var cards = board.querySelectorAll('.card');
+  var dragged = null;
+
+  function updateRanks() {
+    // 依照目前每張卡片的 order 值排序，重新顯示 1..n 的順位數字
+    var sorted = Array.prototype.slice.call(cards).sort(function(a, b){
+      return parseInt(a.style.order, 10) - parseInt(b.style.order, 10);
+    });
+    sorted.forEach(function(card, idx){
+      card.querySelector('.rank').textContent = idx + 1;
+    });
+  }
+
+  cards.forEach(function(card){
+    card.addEventListener('dragstart', function(){
+      dragged = card;
+      card.classList.add('dragging');
+    });
+    card.addEventListener('dragend', function(){
+      card.classList.remove('dragging');
+    });
+    card.addEventListener('dragover', function(e){
+      e.preventDefault();
+      card.classList.add('drag-over');
+    });
+    card.addEventListener('dragleave', function(){
+      card.classList.remove('drag-over');
+    });
+    card.addEventListener('drop', function(e){
+      e.preventDefault();
+      card.classList.remove('drag-over');
+      if (!dragged || dragged === card) return;
+
+      // 核心：交換兩張卡片的 order 值，不碰任何座標或 transform
+      var tmp = dragged.style.order;
+      dragged.style.order = card.style.order;
+      card.style.order = tmp;
+
+      updateRanks();
+    });
+  });
+
+  updateRanks();
+})();
+</script>
+</body>
+</html>
